@@ -1,6 +1,7 @@
 #include "call_data.h"
 #include "paxos_node.h"
 #include <assert.h>
+#include <utility>
 #include "paxos_client.h"
 #include "log.h"
 
@@ -467,8 +468,8 @@ AcceptClientCallData::AcceptClientCallData(std::shared_ptr<paxos::Paxos::Stub> s
                                            grpc::CompletionQueue* cq,
                                            PaxosNode* node,
                                            paxos::AcceptedEntry request)
-    : stub_(stub), cq_(cq), node_(node), request_(request) {
-    
+    : stub_(stub), cq_(cq), node_(node), request_(std::move(request)) {
+
     // Start the asynchronous RPC
     reply_ = paxos::Ack();
     response_reader_ = stub_->AsyncAccept(&context_, request_, cq_);

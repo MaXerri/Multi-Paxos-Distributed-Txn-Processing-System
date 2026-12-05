@@ -956,19 +956,18 @@ void PaxosNode::CommitEntry(const paxos::Ack ack) {
         if (it == pending_entries_.end()) {
             LOG << "[Leader] Node " << node_id_ << " commiting off of new-view accepts or just repeated commit for seqnum (like for 2pc commit) " << seqnum << std::endl;
             
-            paxos::AcceptedEntry entry_to_copy_from;
             {
+                // Copy fields straight out of accept_log_ while log_mutex_ is held (no full-entry temp copy)
                 std::lock_guard<std::mutex> lock(log_mutex_);
-                entry_to_copy_from = accept_log_[seqnum]; // should be present in accept log. maybe use find??
+                const paxos::AcceptedEntry& src = accept_log_[seqnum]; // should be present in accept log. maybe use find??
+                entry.mutable_ballot()->set_counter(src.ballot().counter());
+                entry.mutable_ballot()->set_node_id(src.ballot().node_id());
+                entry.set_seqnum(src.seqnum());
+                entry.mutable_request()->CopyFrom(src.request());
+                entry.mutable_m()->CopyFrom(src.m()); // TODO
             }
 
-            entry.mutable_ballot()->set_counter(entry_to_copy_from.ballot().counter());
-            entry.mutable_ballot()->set_node_id(entry_to_copy_from.ballot().node_id());
-            entry.set_seqnum(entry_to_copy_from.seqnum());
-            entry.mutable_request()->CopyFrom(entry_to_copy_from.request());
-
             entry.set_two_pc_status(ack.status());
-            entry.mutable_m()->CopyFrom(entry_to_copy_from.m()); // TODO
 
         }
         else{
@@ -2328,7 +2327,7 @@ void PaxosNode::HandleMoveOn(const paxos::MoveOnRequest& request,
 
     // Remove finished calls from the map
     for (int seqnum : to_erase) {
-        paxos::ClientRequest req = pending_entries_[seqnum].request();
+        const paxos::ClientRequest& req = pending_entries_[seqnum].request(); // pending_mutex_ held for the whole function
         if (shard_map_[std::stoi(req.from_account())] == shard_map_[std::stoi(req.to_account())]){
             balance_locks_[std::stoi(req.from_account())].unlock();
             balance_locks_[std::stoi(req.to_account())].unlock();
